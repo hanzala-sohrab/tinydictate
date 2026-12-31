@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' version '8.13.0' }
+
+android {
+    namespace 'app.tinydictate'
+    compileSdk 36
+    buildToolsVersion '36.1.0'
+    ndkVersion '28.2.13676358'
+    defaultConfig {
+        applicationId 'app.tinydictate'
+        minSdk 33 // typing through AccessibilityService.getInputMethod() needs Android 13
+        targetSdk 34 // 35 forces edge-to-edge layouts
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+    androidResources { noCompress 'tzf', 'onnx' } // stored as is, so the engine maps them instead of unpacking to RAM
+    sourceSets.main {
+        jniLibs.srcDirs = [layout.buildDirectory.dir('native/lib').get().asFile]
+        assets.srcDirs = [layout.buildDirectory.dir('native/assets').get().asFile]
+    }
+}
+
+dependencies { testImplementation 'junit:junit:4.13.2' }
+
+// tinyasr + the JNI shim, and the models unpacked into assets. ABIs: -Pabis=arm64-v8a (default: phones and emulator)
+def nativeBuild = tasks.register('nativeBuild', Exec) {
+    workingDir rootDir
+    commandLine 'bash', 'native.sh', android.ndkDirectory.path, layout.buildDirectory.dir('native').get().asFile.path,
+            (findProperty('abis') ?: 'arm64-v8a,x86_64')
+}
+tasks.named('preBuild') { dependsOn nativeBuild }

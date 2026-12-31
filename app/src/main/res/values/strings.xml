@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">TinyDictate</string>
+    <string name="service_about">Shows a microphone button when you are in a text field and types what you say. It cannot read your screen, and nothing leaves the phone.</string>
+    <string name="intro">Tap the bubble next to a text field, speak, and tap again to stop. Drag it up or down; hold it to switch language. Everything runs on this phone.</string>
+    <string name="mic">1. Allow the microphone</string>
+    <string name="mic_ok">1. Microphone allowed ✓</string>
+    <string name="service">2. Turn on TinyDictate in Accessibility</string>
+    <string name="service_ok">2. Bubble is on ✓</string>
+    <string name="restricted">If the switch is greyed out: App info → ⋮ → Allow restricted settings.</string>
+    <string name="language">Language</string>
+    <string name="english">English</string>
+    <string name="hindi">हिन्दी</string>
+    <string name="words">Names and words to listen for</string>
+    <string name="words_hint">Hirist, Naukri, iimjobs</string>
+    <string name="try_it">Try it here</string>
+    <string name="dictate">Start dictation</string>
+    <string name="stop">Stop dictation</string>
+    <string name="listening">Listening…</string>
+    <string name="starting">Starting…</string>
+    <string name="no_mic">Allow the microphone in TinyDictate first</string>
+    <string name="copied">No text field: copied instead</string>
+</resources>
