@@ -25,6 +25,14 @@ public class TextTest {
         assertEquals(" Hi", Text.spaced("Hi", '.'));
     }
 
+    @Test public void english() {
+        assertTrue(Text.isEnglish("Send me the file."));
+        assertTrue(Text.isEnglish(""));
+        assertTrue(Text.isEnglish("I met राहुल in the office on Monday to discuss the budget."));
+        assertFalse(Text.isEnglish("कल meeting है."));
+        assertFalse(Text.isEnglish("यह ठीक है."));
+    }
+
     @Test public void passwords() {
         assertTrue(Text.isPassword(0x81));
         assertTrue(Text.isPassword(0xe1));

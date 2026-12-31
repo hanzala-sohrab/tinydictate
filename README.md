@@ -19,9 +19,17 @@ restricted settings.
 
 - `DictationService`: an accessibility service, for two things only: the bubble, and typing into the focused field
   (`flagInputMethodEditor`, Android 13). It cannot read the screen. Password fields are left alone.
-- `Dictation`: one recording on its own thread: microphone → tinyasr → sentences. Stops when the text
+- `Dictation`: one recording on its own thread: microphone → `Recognizer`. Stops when the text
   field or the keyboard goes away, the screen turns off, or after 30 s without speech.
+- `Recognizer`: English, Hindi and Hinglish, told apart sentence by sentence. The Hindi model hears everything; what it
+  writes without Devanagari was English, and the English model does it again.
 - `Text`: drops "um"/"uh", spaces the text from what is before the cursor.
 - `cpp/engine.c`: JNI over tinyasr's C API. `native.sh` builds it and unpacks the models.
 
-Another language: add its pack to `native.sh`, and its choice to `Dictation.record` and `MainActivity`.
+## Check recognition on a device, without the microphone
+
+    ./gradlew installDebug installDebugAndroidTest
+    adb push clips/*.wav /sdcard/Android/data/app.tinydictate/files/       # 16 kHz mono, 16 bit
+    adb shell am instrument -w app.tinydictate.test/app.tinydictate.RecognizeFiles
+
+This restarts the app, so Android turns the bubble off: switch TinyDictate off and on in Accessibility afterwards.

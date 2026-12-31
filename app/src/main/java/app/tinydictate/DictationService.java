@@ -37,7 +37,6 @@ public class DictationService extends AccessibilityService implements Dictation.
     static volatile boolean running;
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Runnable hidePreview = () -> preview(null);
     private final Runnable leftField = this::stopDictation;
     private final BroadcastReceiver screenOff = new BroadcastReceiver() { // the field stays active behind the lock screen
         @Override public void onReceive(Context c, Intent i) {
@@ -64,7 +63,6 @@ public class DictationService extends AccessibilityService implements Dictation.
         mic = bubble.findViewById(R.id.mic);
         preview = bubble.findViewById(R.id.preview);
         mic.setOnClickListener(v -> toggle());
-        mic.setOnLongClickListener(v -> switchLanguage());
         mic.setOnTouchListener(new Drag());
         at = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
@@ -153,25 +151,12 @@ public class DictationService extends AccessibilityService implements Dictation.
         look(true);
         preview(getString(R.string.starting));
         keyboardClosed = false;
-        dictation = new Dictation(getAssets(), lang(), prefs.getString("words", ""), this);
+        dictation = new Dictation(getAssets(), prefs.getString("words", ""), this);
         dictation.start();
     }
 
     private void stopDictation() {
         if (dictation != null) dictation.finish();
-    }
-
-    private String lang() {
-        return prefs.getString("lang", "en");
-    }
-
-    private boolean switchLanguage() {
-        if (dictation != null) return false;
-        boolean hindi = !lang().equals("hi");
-        prefs.edit().putString("lang", hindi ? "hi" : "en").apply();
-        preview(getString(hindi ? R.string.hindi : R.string.english));
-        main.postDelayed(hidePreview, 1500);
-        return true;
     }
 
     private void look(boolean live) {
@@ -180,7 +165,6 @@ public class DictationService extends AccessibilityService implements Dictation.
     }
 
     private void preview(String s) {
-        main.removeCallbacks(hidePreview);
         if (s != null) preview.setText(s.length() > 120 ? "…" + s.substring(s.length() - 120) : s);
         preview.setVisibility(s == null ? View.GONE : View.VISIBLE);
     }
@@ -230,7 +214,7 @@ public class DictationService extends AccessibilityService implements Dictation.
         field.commitText(Text.spaced(text, cursor > 0 ? around.getText().charAt(cursor - 1) : 0), 1, null);
     }
 
-    /** Moves the bubble up and down the edge; taps and long presses stay the view's own. */
+    /** Moves the bubble up and down the edge; taps stay the view's own. */
     private class Drag implements View.OnTouchListener {
         private final int slop = ViewConfiguration.get(DictationService.this).getScaledTouchSlop();
         private float fingerY;
@@ -249,7 +233,6 @@ public class DictationService extends AccessibilityService implements Dictation.
                     float dy = e.getRawY() - fingerY;
                     if (!dragging && Math.abs(dy) > slop) {
                         dragging = true;
-                        v.cancelLongPress();
                         v.setPressed(false);
                     }
                     if (dragging) {

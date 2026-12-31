@@ -11,7 +11,6 @@ import android.provider.Settings;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.RadioGroup;
 
 /** Setup and settings. The dictation itself is in {@link DictationService}. */
 public class MainActivity extends Activity {
@@ -23,8 +22,6 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(DictationService.PREFS, MODE_PRIVATE);
         findViewById(R.id.allow_mic).setOnClickListener(v -> askMic());
         findViewById(R.id.allow_service).setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        ((RadioGroup) findViewById(R.id.lang)).setOnCheckedChangeListener(
-                (g, id) -> prefs.edit().putString("lang", id == R.id.hi ? "hi" : "en").apply());
     }
 
     private void askMic() {
@@ -43,7 +40,6 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        ((RadioGroup) findViewById(R.id.lang)).check(prefs.getString("lang", "en").equals("hi") ? R.id.hi : R.id.en);
         this.<EditText>findViewById(R.id.words).setText(prefs.getString("words", ""));
         refresh();
     }

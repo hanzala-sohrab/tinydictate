@@ -11,6 +11,7 @@ android {
         targetSdk 34 // 35 forces edge-to-edge layouts
         versionCode 1
         versionName '1.0'
+        testInstrumentationRunner 'app.tinydictate.RecognizeFiles'
     }
     compileOptions { sourceCompatibility 17; targetCompatibility 17 }
     androidResources { noCompress 'tzf', 'onnx' } // stored as is, so the engine maps them instead of unpacking to RAM

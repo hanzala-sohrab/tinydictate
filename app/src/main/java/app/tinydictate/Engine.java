@@ -18,5 +18,8 @@ final class Engine {
     static native String finish(long session);
     static native void end(long session);
 
+    /** Recognizes n samples from `from` on at once: a JSON array of arrays of words. */
+    static native String transcribe(long models, String lang, String words, float[] pcm, int from, int n);
+
     private Engine() {}
 }

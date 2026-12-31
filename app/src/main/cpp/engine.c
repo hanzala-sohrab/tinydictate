@@ -4,6 +4,8 @@
 #include <jni.h>
 #include <sched.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include "tinyasr.h"
@@ -91,6 +93,46 @@ JNIEXPORT jstring JNICALL FN(push)(JNIEnv *env, jclass c, jlong s, jfloatArray p
 
 JNIEXPORT jstring JNICALL FN(finish)(JNIEnv *env, jclass c, jlong s) {
     return (*env)->NewStringUTF(env, tinyasr_session_finish((tinyasr_session *)s));
+}
+
+// Recognizes n samples from `from` on at once: a JSON array of arrays of words.
+JNIEXPORT jstring JNICALL FN(transcribe)(JNIEnv *env, jclass c, jlong m, jstring lang, jstring words, jfloatArray pcm, jint from, jint n) {
+    const char *l = (*env)->GetStringUTFChars(env, lang, NULL), *w = (*env)->GetStringUTFChars(env, words, NULL);
+    char err[512];
+    tinyasr_file *f = tinyasr_file_new((tinyasr_models *)m, l, 0, err, sizeof err);
+    if (f && *w) tinyasr_file_set_context(f, w, NULL, NULL, WORDS_SCORE);
+    (*env)->ReleaseStringUTFChars(env, lang, l);
+    (*env)->ReleaseStringUTFChars(env, words, w);
+    if (f == NULL) {
+        fail(env, err);
+        return NULL;
+    }
+    jfloat *p = (*env)->GetFloatArrayElements(env, pcm, NULL);
+    tinyasr_file_push(f, p + from, n);
+    (*env)->ReleaseFloatArrayElements(env, pcm, p, JNI_ABORT);
+    tinyasr_file_finish(f);
+    size_t len = 1;
+    char *all = malloc(3);
+    if (all) strcpy(all, "[");
+    for (const char *piece; all && (piece = tinyasr_file_next(f)) != NULL;) {
+        size_t k = strlen(piece);
+        char *more = realloc(all, len + k + 3);
+        if (more == NULL) break;
+        all = more;
+        if (len > 1) all[len++] = ',';
+        memcpy(all + len, piece, k + 1);
+        len += k;
+    }
+    tinyasr_file_free(f);
+    if (all == NULL) {
+        fail(env, "out of memory");
+        return NULL;
+    }
+    all[len] = ']'; // over the last NUL; there is room for another
+    all[len + 1] = 0;
+    jstring json = (*env)->NewStringUTF(env, all);
+    free(all);
+    return json;
 }
 
 JNIEXPORT void JNICALL FN(end)(JNIEnv *env, jclass c, jlong s) { tinyasr_session_free((tinyasr_session *)s); }
