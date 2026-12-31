@@ -4,6 +4,10 @@ import android.Manifest;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.InputMethod;
 import android.annotation.SuppressLint;
+import android.app.KeyguardManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -12,6 +16,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.content.res.ColorStateList;
 import android.graphics.PixelFormat;
 import android.os.Handler;
@@ -38,9 +43,16 @@ public class DictationService extends AccessibilityService implements Dictation.
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable leftField = this::stopDictation;
-    private final BroadcastReceiver screenOff = new BroadcastReceiver() { // the field stays active behind the lock screen
+    private final Runnable returned = this::onReturn;
+    private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            stopDictation();
+            main.removeCallbacks(returned);
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                away |= dictation != null;
+                refresh();
+            } else if (away && !getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+                main.postDelayed(returned, 1500); // the app behind the lock screen takes a moment to have its field back
+            }
         }
     };
     private final StringBuilder unplaced = new StringBuilder(); // said while no field could take it
@@ -52,6 +64,8 @@ public class DictationService extends AccessibilityService implements Dictation.
     private TextView preview;
     private Dictation dictation;
     private boolean inField;
+    /** The screen went off during a dictation: it goes on, and its text waits until the user is back. */
+    private boolean away;
     private boolean keyboard; // is on the screen
     private boolean keyboardClosed; // since the dictation began (one can also begin without a keyboard)
 
@@ -71,7 +85,10 @@ public class DictationService extends AccessibilityService implements Dictation.
         bubble.setVisibility(View.GONE);
         wm.addView(bubble, at);
         watchKeyboard();
-        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        f.addAction(Intent.ACTION_USER_PRESENT); // unlocked
+        registerReceiver(screen, f);
         running = true;
         refresh();
     }
@@ -104,7 +121,7 @@ public class DictationService extends AccessibilityService implements Dictation.
         running = false;
         if (dictation != null) dictation.finish();
         if (bubble != null) {
-            unregisterReceiver(screenOff);
+            unregisterReceiver(screen);
             wm.removeView(bubble);
             wm.removeView(keyboardSensor);
         }
@@ -134,7 +151,7 @@ public class DictationService extends AccessibilityService implements Dictation.
 
     private void refresh() {
         main.removeCallbacks(leftField);
-        if ((!inField || keyboardClosed) && dictation != null) main.postDelayed(leftField, 500); // not at once: the next field may follow
+        if (!away && (!inField || keyboardClosed) && dictation != null) main.postDelayed(leftField, 500); // not at once: the next field may follow
         if (bubble != null) bubble.setVisibility(inField || dictation != null ? View.VISIBLE : View.GONE);
     }
 
@@ -153,6 +170,28 @@ public class DictationService extends AccessibilityService implements Dictation.
         keyboardClosed = false;
         dictation = new Dictation(getAssets(), prefs.getString("words", ""), this);
         dictation.start();
+        startService(new Intent(this, DictationService.class)); // onStartCommand
+    }
+
+    /** In the foreground while it listens: otherwise Android mutes the microphone when the phone sleeps. */
+    @Override public int onStartCommand(Intent intent, int flags, int id) {
+        if (dictation == null) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        getSystemService(NotificationManager.class).createNotificationChannel(
+                new NotificationChannel("listening", getString(R.string.listening), NotificationManager.IMPORTANCE_LOW));
+        startForeground(1, new Notification.Builder(this, "listening").setSmallIcon(R.drawable.mic)
+                .setContentTitle(getString(R.string.listening)).build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+        return START_NOT_STICKY;
+    }
+
+    private void onReturn() {
+        away = false;
+        keyboardClosed = false; // the screen closed it, not the user
+        refresh();
+        place();
+        if (dictation == null) copyUnplaced();
     }
 
     private void stopDictation() {
@@ -179,8 +218,8 @@ public class DictationService extends AccessibilityService implements Dictation.
         main.post(() -> { if (dictation != null) preview(getString(R.string.listening)); });
     }
 
-    @Override public void onPartial(String text) {
-        main.post(() -> { if (dictation != null) preview(text.isEmpty() ? getString(R.string.listening) : text); });
+    @Override public void onPartial(String text) { // not for the lock screen, which anyone can read
+        main.post(() -> { if (dictation != null) preview(text.isEmpty() || away ? getString(R.string.listening) : text); });
     }
 
     @Override public void onText(String text) {
@@ -193,25 +232,34 @@ public class DictationService extends AccessibilityService implements Dictation.
             look(false);
             preview(null);
             refresh();
-            if (unplaced.length() > 0) {
-                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("TinyDictate", unplaced));
-                unplaced.setLength(0);
-                toast(getString(R.string.copied));
-            }
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf(); // the accessibility service stays
+            if (!away) copyUnplaced();
             if (error != null) toast(error);
         });
     }
 
     private void type(String text) {
+        unplaced.append(Text.spaced(text, unplaced.length() == 0 ? 0 : unplaced.charAt(unplaced.length() - 1)));
+        place();
+    }
+
+    /** Types what waits, if there is a field for it. */
+    private void place() {
         InputMethod im = getInputMethod();
-        InputMethod.AccessibilityInputConnection field = inField && im != null ? im.getCurrentInputConnection() : null;
-        if (field == null) {
-            unplaced.append(Text.spaced(text, unplaced.length() == 0 ? 0 : unplaced.charAt(unplaced.length() - 1)));
-            return;
-        }
+        InputMethod.AccessibilityInputConnection field = inField && !away && im != null ? im.getCurrentInputConnection() : null;
+        if (field == null || unplaced.length() == 0) return;
         SurroundingText around = field.getSurroundingText(1, 0, 0);
         int cursor = around == null ? 0 : Math.min(around.getSelectionStart(), around.getSelectionEnd());
-        field.commitText(Text.spaced(text, cursor > 0 ? around.getText().charAt(cursor - 1) : 0), 1, null);
+        field.commitText(Text.spaced(unplaced.toString(), cursor > 0 ? around.getText().charAt(cursor - 1) : 0), 1, null);
+        unplaced.setLength(0);
+    }
+
+    private void copyUnplaced() {
+        if (unplaced.length() == 0) return;
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("TinyDictate", unplaced.toString()));
+        unplaced.setLength(0);
+        toast(getString(R.string.copied));
     }
 
     /** Moves the bubble up and down the edge; taps stay the view's own. */

@@ -20,7 +20,8 @@ restricted settings.
 - `DictationService`: an accessibility service, for two things only: the bubble, and typing into the focused field
   (`flagInputMethodEditor`, Android 13). It cannot read the screen. Password fields are left alone.
 - `Dictation`: one recording on its own thread: microphone → `Recognizer`. Stops when the text
-  field or the keyboard goes away, the screen turns off, or after 30 s without speech.
+  field or the keyboard goes away, or after 30 s without speech. With the screen off it goes on, and the text is typed
+  after unlocking.
 - `Recognizer`: English, Hindi and Hinglish, told apart sentence by sentence. The Hindi model hears everything; what it
   writes without Devanagari was English, and the English model does it again.
 - `Text`: drops "um"/"uh", spaces the text from what is before the cursor.
